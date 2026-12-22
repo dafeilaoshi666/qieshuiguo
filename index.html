@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,height=device-height,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#030705">
+<meta name="juice-build" content="1">
+<meta name="juice-version" content="1.0.0">
 <title>一刀爆汁 E版 · 香水还得是六神</title>
 <style>*{box-sizing:border-box;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;touch-action:none}
 :root{color-scheme:dark;--acid:#d0ff32;--txt:#fbfff5;--u:clamp(6px,min(1vh,2.1vw),18px);--s:min(.98vh,.5vw);--edge:3.5vw;--pad:clamp(12px,4.9vh,80px);font:500 16px/1.45 "PingFang SC","Microsoft YaHei",system-ui,sans-serif}
@@ -131,7 +133,7 @@ h2{font-size:1.1em;margin:.8em 0 .33em;color:var(--acid)}p{color:#c7d4d2;line-he
 #rays{background-image:radial-gradient(ellipse at 50% 150%,#31b5a045,transparent 62%),linear-gradient(113deg,transparent 12%,#49a3b504 23%,transparent 26%,#afbdbb08 31%,transparent 42%,#a1ddba06 54%,transparent 65%)}
 
 /* Keep the signature below both canvases so it never masks the fruit. */
-#signature{position:absolute;left:var(--edge);bottom:4.3%;margin:0;font-size:clamp(11px,min(2.95vh,1.85vw),50px);color:#e4eeea;opacity:.60;letter-spacing:.04em;white-space:nowrap;pointer-events:none}
+#signature{position:absolute;left:var(--edge);bottom:4.3%;margin:0;font-size:clamp(min(12.65px,3.5vw),min(3.39vh,2.13vw),57.5px);color:#e4eeea;opacity:.72;letter-spacing:.04em;white-space:nowrap;pointer-events:none}
 body:not([data-state=play]) #signature{display:none}
 button.credit{position:relative;width:max-content;max-width:100%;white-space:nowrap;padding:.48em .3em}
 .lead button.credit{top:-.48em;margin-bottom:-.96em}
@@ -142,6 +144,10 @@ button.credit:hover{background:transparent;color:white}
 @media(max-width:550px) and (max-aspect-ratio:21/10){
  [data-mode=duel] #signature{bottom:calc(4.5vh + 45px)}
 }
+#versionTools{border-top:1px solid #ffffff20;margin-top:1.1em}
+#versionTools .options{flex-wrap:wrap}
+#checkUpdate{min-height:2.45em}
+#updateStatus{font-size:.93em}
 #creator{position:fixed;inset:0;z-index:21;margin:auto;width:max-content;max-width:94vw;max-height:94vh;overflow:auto;touch-action:pan-y;font-size:clamp(13px,min(3.1vh,1.9vw),54px);color:var(--txt);padding:2.4em 2.9em 2.3em 2.5em;background:radial-gradient(ellipse at 12% 6%,#233832,#0b1314 68%);border:1px solid #ffffff30;border-radius:1.4em;box-shadow:0 1.5em 5em #0008}
 #creator:not([open]){display:none}
 #creator[open]{display:flex;align-items:center;gap:2.65em}
@@ -2269,6 +2275,95 @@ function homeDust(ms){
  c.restore()
 }
 
+// A local copy is self-contained. The hosted copy checks only its own directory.
+const updates=(()=>{
+ const build=Number(document.querySelector('meta[name="juice-build"]').content);
+ const version=document.querySelector('meta[name="juice-version"]').content;
+ const hosted=/^https?:$/.test(location.protocol);
+ let busy=false,leaving=false,revision=0,lastCheck=0,pending=null,status='';
+ function render(){
+  const button=$('checkUpdate');
+  if(!button)return;
+  button.disabled=busy||leaving;
+  button.textContent=leaving?'更新中…':busy?'检查中…':pending?'立即更新':'检查更新';
+  $('updateStatus').textContent=status
+ }
+ function mount(){
+  $('versionTools').innerHTML='<div class="options"><span>一刀爆汁 E 版 · v'+version+'</span>'+
+   (hosted?'<button id="checkUpdate">检查更新</button>':'<span>离线版</span>')+
+   '</div><p id="updateStatus" role="status"></p>';
+  if(hosted){$('checkUpdate').onclick=()=>check(true);render()}
+ }
+ function safe(manual){
+  if(state!=='home'||document.hidden||$('creator').hasAttribute('open'))return false;
+  if(manual)return !$('modal').hidden&&!!$('checkUpdate');
+  return $('modal').hidden&&!document.fullscreenElement&&!document.webkitFullscreenElement
+ }
+ async function read(url,timeout,cache='no-store'){
+  const abort=new AbortController(),timer=setTimeout(()=>abort.abort(),timeout);
+  try{
+   const r=await fetch(url,{cache,credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',signal:abort.signal});
+   if(!r.ok)throw Error('unavailable');
+   return await r.text()
+  }finally{clearTimeout(timer)}
+ }
+ async function check(manual=false){
+  if(!hosted||busy||leaving||!safe(manual))return;
+  if(!manual&&Date.now()-lastCheck<60000&&!pending)return;
+  const before=revision;
+  busy=true;status='';render();
+  try{
+   if(!pending||Date.now()-lastCheck>=60000){
+    lastCheck=Date.now();
+    const url=new URL('version.json',location.href);
+    url.searchParams.set('check',manual?Date.now():Math.floor(lastCheck/60000));
+    const next=JSON.parse(await read(url,4500));
+    if(next?.app!=='qieshuiguo'||!Number.isSafeInteger(next.build)||next.build<1||
+       typeof next.version!=='string'||!/^\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(next.version))throw Error('manifest');
+    pending=next.build>build?next:null;
+    if(!pending){
+     status=next.build===build&&next.version===version?'已是最新版本':'版本正在同步，请稍后再试';
+     return
+    }
+   }
+   status='发现新版 v'+pending.version;
+   if(before!==revision||!safe(manual))return;
+   // Never let a manifest choose where to navigate. A stale CDN must not cause a reload loop.
+   const target=new URL(location.href);
+   if(!manual&&target.searchParams.get('jrBuild')===String(pending.build)){
+    status='版本正在同步，请稍后再试';return
+   }
+   target.searchParams.set('v',pending.version);
+   target.searchParams.set('jrBuild',pending.build);
+   if(manual)target.searchParams.set('jrRetry',Date.now());
+   else target.searchParams.delete('jrRetry');
+   const html=await read(target,12000,'reload');
+   if(!html.includes('<meta name="juice-build" content="'+pending.build+'">')||
+      !html.includes('<meta name="juice-version" content="'+pending.version+'">')||
+      !html.trimEnd().endsWith('</html>'))throw Error('pending');
+   // A tap, a started round or a newly opened dialog cancels the handover.
+   if(before!==revision||!safe(manual))return;
+   leaving=true;
+   location.replace(target.href)
+  }catch{
+   leaving=false;
+   status=pending?'新版暂未就绪，仍可继续游戏':'暂时无法检查，仍可继续游戏';
+   pending=null
+  }finally{busy=false;render()}
+ }
+ const home=()=>check(false);
+ if(hosted){
+  const interrupt=()=>{revision++};
+  window.addEventListener('pointerdown',interrupt,true);
+  window.addEventListener('keydown',interrupt,true);
+  document.addEventListener('visibilitychange',()=>{interrupt();if(!document.hidden)home()});
+  window.addEventListener('online',()=>{lastCheck=0;home()});
+  window.addEventListener('pageshow',e=>{if(e.persisted){leaving=false;lastCheck=0;home()}});
+  setInterval(home,15*60*1000)
+ }
+ return {home,mount}
+})();
+
 const icon=id=>'<svg class="ic"><use href="#i-'+id+'"/></svg>';
 const title=text=>'<h1 id="title">'+text+'</h1>';
 const numbers=(...values)=>'<div class="numbers">'+values.map(([l,v])=>'<div>'+l+'<b>'+v+'</b></div>').join('')+'</div>';
@@ -2320,7 +2415,7 @@ function refreshPage(){
  $('help').hidden=$('rank').hidden=!home;$('pause').hidden=home;
  $('bar').hidden=!home&&state!=='play';
 }
-function showHome(){refreshPage();showHomeDust()}
+function showHome(){refreshPage();showHomeDust();updates.home()}
 function showBoard(){
  refreshPage();
  $('hud').innerHTML=players.map((p,i)=>'<div class="readout" id="p'+i+'"><div class="value"><strong>0</strong><span>'+icon('cup')+(mode==='duel'?(i?'右侧':'左侧'):stamp(stats[mode][0]?.score||0))+'</span></div><div class="meter">'+icon('flame')+'<i><em></em></i><small></small></div><div class="lives"></div><div class="buff"></div></div>').join('');
@@ -2395,7 +2490,8 @@ function instructions(){
  '<h2>经典挑战 · 90 秒</h2><p>3 颗心，漏掉普通水果扣 1 颗，随后保护 2 秒。缺心时每切 12 个回 1 颗。特殊果、狂热和水果雨期间免扣心。最后 15 秒积分翻倍。终场来回划动连砍巨瓜，第一刀 500 基础分，再砍每刀 50 基础分，十刀满斩另奖 500 分。</p>'+
  '<h2>双人对战 · 90 秒</h2><p>两人各切一侧，90 秒比总分，需要多点触控屏。没有时间果，不扣心。中途结算不判胜负、不进榜。</p>'+
  '<h2>基础分与特殊果</h2><p>苹果、甜橙 10 分，草莓、猕猴桃 15 分，菠萝 20 分，西瓜 30 分，椰子 50 分，黄金苹果 100 分。</p><p>发光特殊果 30 分。闪电香蕉引来 8 秒水果雨，冰冻西瓜减速 5 秒，钻石果双倍 10 秒，彩虹果清屏，火焰菠萝加宽刀锋 7 秒，时间果加 5 秒，每局最多加 15 秒。</p>'+
- '<h2>快捷键</h2><p>空格或 P 暂停，M 切换音效，F 全屏。车内请停车后体验。</p></div>')
+ '<h2>快捷键</h2><p>空格或 P 暂停，M 切换音效，F 全屏。车内请停车后体验。</p><div id="versionTools"></div></div>');
+ updates.mount()
 }
 function switchIcon(key,id,text){
  $(key).innerHTML=icon(id);$(key).title=text;$(key).setAttribute('aria-label',text)
