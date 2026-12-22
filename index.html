@@ -1551,7 +1551,8 @@ function flatJuice(){
  }
 }
 
-const endWave=4.2,giantStart=3.86,breakAt=10;
+// Leave room for a full throw (up to .80 s each way), including the offscreen tail.
+const giantStart=3.86,endWave=giantStart+1.74,breakAt=10;
 const fruitMass=k=>({berry:.72,kiwi:.82,banana:.83,pine:1.19,fire:1.19,melon:1.31,frost:1.31,coco:1.48}[k]||1);
 function impactState(){
  return {hold:0,slow:0,step:0,giantHits:0,giantScore:0,finisher:false,
@@ -1822,7 +1823,8 @@ try{
 }catch(e){storage=false}
 function save(){try{localStorage.setItem(storeKey,JSON.stringify(stats))}catch(e){storage=false}}
 let state='home',mode='classic',elapsed=0,bonus=0,stage=0,wave=0,nextWave=0,nextRare=0,rares=[],bossSpawned=false,finishTime=0,lastTick=0,frameAvg=16,quality=1,qualityCooldown=0;
-let rainSeed=0,nextLine=0,lastPattern='',lastFast=false;
+const rainPlan=[];
+let nextLine=0,lastPattern='',lastFast=false;
 let steady=!!matchMedia('(prefers-reduced-motion: reduce)').matches;
 const remaining=()=>Math.max(0,90+bonus-elapsed);
 const stamp=n=>n.toLocaleString('en-US');
@@ -1843,9 +1845,9 @@ function start(which){
  $('arena').insertBefore($('world'),$('fx'));mode=which;clearBoard();players.length=0;players.push(createPlayer(0));
  if(mode==='duel')players.push(createPlayer(1));
  state='play';elapsed=bonus=wave=stage=finishTime=0;quality=1;frameAvg=16;qualityCooldown=2;
- if(mode==='duel')rainSeed=Math.floor(range(0,4294967296));
+ rainPlan.length=0;
  nextRare=range(4.8,7.7);nextWave=0;bossSpawned=false;rares=[];
- nextLine=Math.floor(range(1,5));lastPattern='';lastFast=false;
+ nextLine=Math.floor(range(8,16));lastPattern='';lastFast=false;
  resize();showBoard();sound.init();sound.chord();lastTick=performance.now();advance(.001);paint()
 }
 function settle(){
@@ -1896,25 +1898,35 @@ function nextPower(){
  let k=rares.pop();
  return k==='clock'&&(remaining()<19||bonus>=15)?'gold':k
 }
+function choosePattern(){
+ if(!wave)return pick(['solo','solo','solo','cross','fan','sweep','scatter']);
+ if(wave===nextLine){
+  nextLine+=Math.floor(range(15,27));
+  return 'line'
+ }
+ const choices=['solo','cross','scatter','sweep','echo','fan'];
+ if(wave>=3&&wave+1<nextLine&&lastPattern!=='line'&&Math.random()<.55)choices.push('burst');
+ return pick(choices.filter(k=>k!==lastPattern))
+}
 function sendWave(){
- // Keep an occasional easy combo, but vary its position in the round.
- const line=wave===nextLine;
- if(line)nextLine+=Math.floor(range(3,8));
- const pattern=line?'line':pick(['scatter','fan','sweep','echo'].filter(x=>x!==lastPattern));
- const a=lane(0),opening=wave===0;
- const n=line?Math.min(8,Math.max(3,Math.floor(a.span/(unit*166)))):
-  Math.min(6,Math.floor(range(2,4.4)+stage*.73));
- // Short volleys get breathing room afterwards. Never stack two fast launches.
- const fast=!line&&!lastFast&&Math.random()<.36;
- const pace=fast?range(.59,.83):lastFast||line?range(1.04,1.27):range(.83,1.23);
+ const opening=wave===0,pattern=choosePattern();
+ const line=pattern==='line',burst=pattern==='burst',solo=pattern==='solo';
+ const a=lane(0),capacity=clamp(Math.floor(a.span/(unit*158)),3,8);
+ const n=solo?1:line?capacity:burst?Math.min(capacity,pick([6,7])):
+  opening?pick([2,3]):Math.min(pattern==='cross'?4:5,Math.floor(range(2,4.5)+stage*.49));
+ // Let a big cut breathe. Single throws can lead into a quick follow-up.
+ const fast=!line&&!burst&&!lastFast&&Math.random()<(solo?.76:.34);
+ const pace=fast?range(.61,.82):lastFast||line||burst?range(1.04,1.27):range(.83,1.23);
  const gap=[1.48,1.24,1.04,.87,.70][stage]*pace;
- const spread=Math.min(.88,(n-1)*range(.122,.196)*Math.max(1,H*2.12/a.span));
- const room=(.9-spread)/2;
+ const spread=line||burst?range(.83,.93):Math.min(.86,(n-1)*range(.14,.205)*Math.max(1,H*2.12/a.span));
+ const room=pattern==='cross'?.085:Math.min(.32,(.96-spread)/2);
  const center=range(-room,room),direction=Math.random()<.5?-1:1;
- const height=range(.51,.67),speed=range(.74,.9)-.03*stage;
- const drift=range(-.105,.105),fan=range(.76,1.5);
- const launchWindow=Math.min(gap*.6,remaining()-endWave,opening?.34:.55);
- const span=launchWindow*range(.68,1),split=Math.floor(range(1,n));
+ const height=opening?range(.54,.67):line||burst?range(.50,.63):range(.40,.71);
+ const slope=direction*range(.06,.17);
+ const speed=.77+(height-.57)*.62-.028*stage+range(-.035,.035);
+ const drift=direction*range(.16,.39);
+ const launchWindow=Math.min(gap*.70,remaining()-endWave,opening?.34:.62);
+ const span=launchWindow*range(.72,1),split=Math.floor(range(1,Math.max(2,n)));
  const giftIndex=elapsed>=nextRare?Math.floor(range(0,n)):-1;
  if(giftIndex>=0)nextRare=elapsed+range(5.35,8.1);
  const pool=normTypes.slice();
@@ -1923,16 +1935,42 @@ function sendWave(){
   if(!pool.length)pool.push(...normTypes);
   const k=i===giftIndex?nextPower():!opening&&Math.random()<.036?'gold':
    pool.splice(Math.floor(range(0,pool.length)),1)[0];
-  const t=i/(n-1),u=center+direction*(t-.5)*spread;
-  let delay=0,dx=drift,y=height,duration=speed;
-  if(!line){
-   if(pattern==='sweep')delay=t*span;
-   else if(pattern==='echo'&&i)delay=(i<split?0:span*.88)+range(0,span*.12);
-   else if(i)delay=range(0,Math.min(launchWindow,pattern==='fan'?.075:.19));
-   dx=pattern==='fan'?(u-center)*fan+drift:pattern==='sweep'?drift:range(-.155,.155);
-   y+=range(-.09,.09);
-   duration+=range(-.055,.055)
+  const t=solo?.5:i/(n-1);
+  let u=center+direction*(.5-t)*spread,origin=u-drift;
+  let delay=0,y=height,duration=speed;
+  if(line||burst){
+   // An inclined line stays sliceable in one stroke. Bursts split into a loose arc.
+   y+=slope*(t-.5);
+   origin=u-drift*.23;
+   if(burst){
+    y+=.09*Math.sin(t*Math.PI)+range(-.05,.05);
+    origin+=range(-.095,.095);
+    if(i)delay=range(0,Math.min(.11,launchWindow))
+   }
+  }else if(pattern==='cross'){
+   // Opposite starting sides, opposite targets. Stagger the trailing pair.
+   const side=i%2?-direction:direction;
+   u=center+side*(i<2?range(.08,.14):range(.21,.27));
+   origin=center-side*range(.31,.46);
+   delay=i<2?0:Math.min(span,range(.15,.24));
+   y+=i<2?side*.04:-.08;
+  }else{
+   if(pattern==='sweep'){
+    delay=t*span;
+    origin=center-direction*range(.27,.47)
+   }else if(pattern==='fan'){
+    origin=center-drift*.42+range(-.065,.065);
+    if(i)delay=range(0,Math.min(.075,launchWindow))
+   }else{
+    if(i)delay=pattern==='echo'?(i<split?0:span*.88)+range(0,span*.12):range(0,Math.min(.19,launchWindow));
+    origin=Math.abs(u)<.16?u+pick([-1,1])*range(.18,.45):u-Math.sign(u)*range(.09,.46)
+   }
+   y+=range(-.095,.095);
+   duration+=.50*(y-height)+range(-.04,.04)
   }
+  const dx=u-clamp(origin,-.55,.55);
+  y=clamp(y,opening?.48:.37,.74);
+  duration=clamp(duration,opening?.74:.54,stage===4?.80:.92);
   for(const p of players)enqueue(p,delay,k,p.index?-u:u,y,duration,p.index?-dx:dx)
  }
  lastFast=fast;lastPattern=pattern;nextWave=elapsed+gap;wave++
@@ -2037,16 +2075,15 @@ area.addEventListener('pointerup',e=>{moveBlade(e);pointers.delete(e.pointerId)}
 for(let evt of ['pointercancel','lostpointercapture'])area.addEventListener(evt,e=>pointers.delete(e.pointerId));
 // In a duel both lanes receive the same ordered bonus throws, mirrored around the divider.
 function rain(p){
- if(mode==='classic'){
-  const u=range(-.46,.46);
-  enqueue(p,0,pick(normTypes),u,range(.46,.725),range(.57,.77),u*.2,false,true);
-  return range(.72,1.28)
- }
- let seed=(rainSeed+Math.imul(++p.rainIndex,0x632be5ab))>>>0;
- const rnd=()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296);
- const u=(rnd()-.5)*.92*(p.index?-1:1);
- enqueue(p,0,normTypes[Math.floor(rnd()*normTypes.length)],u,.46+rnd()*.265,.57+rnd()*.2,u*.2,false,true)
- return .72+.56*rnd()
+ // A power-up may start earlier in one lane. Each player has their own cursor.
+ const entry=rainPlan[p.rainIndex++]??={
+  k:pick(normTypes),u:range(-.46,.46),origin:range(-.48,.48),
+  height:range(.46,.725),duration:range(.57,.77),pace:range(.72,1.28)
+ };
+ const sign=p.index?-1:1;
+ const dx=clamp(entry.u-entry.origin,-.36,.36);
+ enqueue(p,0,entry.k,sign*entry.u,entry.height,entry.duration,sign*dx,false,true);
+ return entry.pace
 }
 function advance(dt){
  const active=state==='play';
@@ -2086,6 +2123,13 @@ function advance(dt){
  for(let i=fruits.length-1;i>=0;i--){
   let f=fruits[i],p=f.player,a=lane(p.index);
   let t=(f.boss?dt:p.step*(p.buff.frost?.48:1));
+  const floor=-2.2*f.r;
+  if(!f.boss&&active&&remaining()<=endWave){
+   // Let even a slow-motion throw finish its own arc before the giant arrives.
+   const flight=(f.vy+Math.sqrt(f.vy*f.vy+2*f.g*(f.y-floor)))/f.g;
+   const available=Math.max(dt,remaining()+dt-giantStart-.05);
+   t=Math.max(t,dt*flight/available)
+  }
   f.life+=t;
   if(f.boss&&f.life>.68&&state==='play'){
    f.vy=0;f.y=H*(.495+.024*Math.sin((f.life-.68)*3.2));
@@ -2095,7 +2139,7 @@ function advance(dt){
    if(f.x>a.right-f.r){f.x=a.right-f.r;f.vx=-Math.abs(f.vx)*.86}
   }
   if(!f.strikes){f.obj.rotation.z+=t*f.spin*(f.boss?.4:1);f.obj.rotation.x+=t*f.tilt;f.obj.rotation.y+=t*(p.index?-.47:.47)}
-  if(f.vy<0&&f.y<-2.2*f.r){
+  if(f.vy<0&&f.y<=floor){
    missed(f);detach(f);fruits.splice(i,1)
   }
  }
