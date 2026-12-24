@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,height=device-height,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#030705">
-<meta name="juice-build" content="8">
-<meta name="juice-version" content="1.2.0">
+<meta name="juice-build" content="9">
+<meta name="juice-version" content="1.1.3">
 <link id="engineFile" rel="preload" href="media/three-game-27bf97ef08937869.js" as="script" fetchpriority="high">
 <title>一刀爆汁 E版 · 香水还得是六神</title>
 <style>*{box-sizing:border-box;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;touch-action:none}
@@ -202,15 +202,6 @@ button.credit:hover{background:transparent;color:white}
 @media(max-aspect-ratio:6/5){
  #mediaStatus{top:calc(100% + 1vh);font-size:clamp(12px,min(2.1vh,3.5vw),24px)}
 }
-#screenRetry{position:fixed;inset:40% 10%;z-index:100;border-radius:1em;background:#162421;border:1px solid #cbff38;color:var(--acid);font-size:clamp(16px,3vh,45px)}
-#dualMenu,.roleMenu{display:flex;gap:1em;margin:1.35em 0 1em}
-.duoChoice{flex:1;min-width:0;position:relative;flex-direction:column;gap:.44em;color:#e3eee8;padding:1.7em .2em 1.35em;border:1px solid #b9ded134;border-radius:1em;background:linear-gradient(150deg,#253536,#121e1f)}
-.duoChoice.pick{border-color:#d0ff3299;background:linear-gradient(150deg,#35452a,#15251c)}
-.duoChoice svg{width:5.5em;margin:.6em 0;color:#b2c5bf}.duoChoice.pick svg{color:var(--acid)}
-.duoChoice b{font-size:1.34em}.duoChoice span,.duoNote{font-size:.87em;color:#b7c7bf;font-weight:500}
-.duoChoice small{position:absolute;top:.65em;right:.78em;font-size:.75em;color:var(--acid)}
-#pairLoad{padding:1.5em 0}
-@media(max-width:540px){#dualMenu,.roleMenu{gap:.55em}.duoChoice span{font-size:.74em}.duoChoice b{font-size:1.16em}}
 </style>
 <noscript><style>#bootStatus{display:none}</style></noscript>
 </head>
@@ -664,7 +655,7 @@ const assets=(()=>{
  function attach(){
   attached=true;release();prepare()
  }
- return {attach,prepare,play,cancel,get ready(){return ready(queued)},get failed(){return required(queued).some(item=>item.failed)},get pending(){return !!queued},get complete(){return !!media.extra.done}}
+ return {attach,prepare,play,cancel,get ready(){return ready(queued)},get pending(){return !!queued},get complete(){return !!media.extra.done}}
 })();
 
 </script>
@@ -708,7 +699,6 @@ const assets=(()=>{
   <span id="copyStatus" role="status"></span>
  </div>
 </dialog>
-<button id="screenRetry" hidden>画面恢复失败，点此重新打开</button>
 <div id="toast" hidden></div>
 <script src="media/three-game-27bf97ef08937869.js"></script>
 <script>
@@ -730,8 +720,6 @@ const V=T.Vector3, Quat=T.Quaternion;
 const scene=new T.Scene(), camera=new T.OrthographicCamera(0,W,H,0,1,4500);
 camera.position.z=2200;
 let renderer=null;
-function makeRenderer(){
-renderer=null;
 try{
  const gl=$('world').getContext('webgl2',{alpha:true,antialias:true,premultipliedAlpha:true,powerPreference:'high-performance'});
  if(gl)renderer=new T.WebGLRenderer({canvas:$('world'),context:gl,alpha:true,antialias:true});
@@ -741,8 +729,6 @@ try{
  world.parentNode.replaceChild(world.cloneNode(false),world);
  console.info('Canvas renderer',err)
 }
-}
-makeRenderer();
 const library={}, colorTex=new Map();
 function texture(picture){
  if(!colorTex.has(picture)){
@@ -1353,7 +1339,7 @@ const sound=(()=>{
  return {install,init,hit,pierce,whoosh,chord,note,chop,finish,blast,set,get on(){return enabled}}
 })();
 
-let g=$('fx').getContext('2d'),dustCtx=$('dust').getContext('2d');
+const g=$('fx').getContext('2d'),dustCtx=$('dust').getContext('2d');
 const drops=[],chips=[],scores=[],slashes=[],stains=[],banners=[],lights=[],sprites={};
 function clearFX(){for(let arr of [threads,sheets,drops,chips,scores,slashes,stains,banners,lights,blasts])arr.length=0}
 function bubble(color){
@@ -1565,7 +1551,7 @@ function drawFX(){
  }else if(state==='play'&&elapsed<3.4&&!players.some(p=>p.count)){
   g.globalAlpha=clamp(3.4-elapsed,0,1);
   for(let p of players){
-   const l=lane(p.index);label(l.mid,H*.799,mode==='duel'&&!linked?(p.index?'右侧滑动切开':'左侧滑动切开'):'划过水果，一刀多切得高分', '#e6efd9',30*unit,0)
+   const l=lane(p.index);label(l.mid,H*.799,mode==='duel'?(p.index?'右侧滑动切开':'左侧滑动切开'):'划过水果，一刀多切得高分', '#e6efd9',30*unit,0)
   }g.globalAlpha=1
  }
 }
@@ -2063,7 +2049,7 @@ function renderSheets(){
  }
  liquidMesh.count=sheets.length;liquidMesh.instanceMatrix.needsUpdate=paramArray.needsUpdate=rgbArray.needsUpdate=true
 }
-let flatCoat=renderer?null:canvas(272,200).getContext('2d');
+const flatCoat=renderer?null:canvas(272,200).getContext('2d');
 function flatJuice(){
  for(let d of sheets){
   let t=d.t/d.life,frame=Math.floor(t*15),w=d.length*(1-(1-t)**3),h=w*d.spread*.7;
@@ -2489,20 +2475,8 @@ try{
  const saved=JSON.parse(localStorage.getItem(storeKey));
  if(saved&&Array.isArray(saved.classic))Object.assign(stats,saved)
 }catch(e){storage=false}
-window.addEventListener('storage',e=>{
- if(e.key===storeKey&&e.newValue)try{
-  const data=JSON.parse(e.newValue);
-  if(data&&Array.isArray(data.classic))Object.assign(stats,data)
- }catch(e){}
-});
 function save(){try{localStorage.setItem(storeKey,JSON.stringify(stats))}catch(e){storage=false}}
 let state='home',mode='classic',elapsed=0,bonus=0,stage=0,wave=0,nextWave=0,nextRare=0,rares=[],bossSpawned=false,finishTime=0,lastTick=0,frameAvg=16,quality=1,qualityCooldown=0;
-// The two screens only share a start time and throw seeds. Cosmetic randomness
-// and power-ups on one screen must never change the next ordinary wave.
-let linked=null;
-function waveRandom(){return linked?linked.random():Math.random()}
-function waveRange(a,b){return linked?a+linked.random()*(b-a):range(a,b)}
-function wavePick(list){return linked?list[Math.floor(linked.random()*list.length)]:pick(list)}
 const rainPlan=[];
 let nextLine=0,lastPattern='',lastFast=false;
 let steady=!!matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -2514,7 +2488,7 @@ function createPlayer(index){
  return {...impactState(),index,lives:3,protect:0,heal:0,score:0,count:0,record:0,combo:0,streak:0,bestStreak:0,charge:0,frenzies:0,last:-10,nextRain:0,rainIndex:0,buff:{rage:0,gem:0,fire:0,banana:0,frost:0},pop:0}
 }
 function lane(index){
- const width=W/(mode==='duel'&&!linked?2:1),mid=width*(index+.5);
+ const width=W/(mode==='duel'?2:1),mid=width*(index+.5);
  return {mid,width,left:mid-width/2,right:mid+width/2,span:Math.min(width*.82,H*(mode==='duel'?1.45:2.12))}
 }
 function clearBoard(){
@@ -2524,16 +2498,15 @@ function clearBoard(){
 }
 function start(which){
  $('arena').insertBefore($('world'),$('fx'));mode=which;clearBoard();players.length=0;players.push(createPlayer(0));
- if(mode==='duel'&&!linked)players.push(createPlayer(1));
+ if(mode==='duel')players.push(createPlayer(1));
  if(mode==='bomb')Object.assign(players[0],{nextBomb:range(3.2,4.5),detonations:0,dodged:0});
  state='play';elapsed=bonus=wave=stage=finishTime=0;quality=1;frameAvg=16;qualityCooldown=2;
  rainPlan.length=0;
- nextRare=waveRange(4.8,7.7);nextWave=0;bossSpawned=false;rares=[];
- nextLine=Math.floor(waveRange(8,16));lastPattern='';lastFast=false;
+ nextRare=range(4.8,7.7);nextWave=0;bossSpawned=false;rares=[];
+ nextLine=Math.floor(range(8,16));lastPattern='';lastFast=false;
  resize();showBoard();sound.init();sound.chord();lastTick=performance.now();advance(.001);paint()
 }
 function settle(){
- if(linked){linked.finish();return}
  if(state==='done')return;
  pointers.clear();state='done';
  const score=Math.max(...players.map(p=>p.score)),record=bestScore()<score;
@@ -2544,13 +2517,11 @@ function settle(){
  save();sound.chord([330,392,523,659,784,1046]);showResults(record)
 }
 function hold(){
- if(linked){linked.pause();return}
  if(state!=='play')return;
  pointers.clear();state='paused';showPause()
 }
 function resume(){
- if(state!=='paused'||!lifecycle.available)return;
- sound.init();
+ if(state!=='paused')return;
  state='play';lastTick=performance.now();showBoard();sound.note(523)
 }
 function home(){
@@ -2581,48 +2552,48 @@ function enqueue(player,delay,k,u,...params){queue.push({time:elapsed+delay,args
 function nextPower(){
  if(!rares.length){
   rares=specialTypes.filter(k=>k!=='clock'||(mode!=='duel'&&bonus<15&&remaining()>19));
-  for(let i=rares.length-1;i>0;i--){let j=Math.floor(waveRange(0,i+1));[rares[i],rares[j]]=[rares[j],rares[i]]}
+  for(let i=rares.length-1;i>0;i--){let j=Math.floor(range(0,i+1));[rares[i],rares[j]]=[rares[j],rares[i]]}
  }
  let k=rares.pop();
  return k==='clock'&&(remaining()<19||bonus>=15)?'gold':k
 }
 function choosePattern(){
- if(!wave)return wavePick(['solo','solo','solo','cross','fan','sweep','scatter']);
+ if(!wave)return pick(['solo','solo','solo','cross','fan','sweep','scatter']);
  if(wave===nextLine){
-  nextLine+=Math.floor(waveRange(15,27));
+  nextLine+=Math.floor(range(15,27));
   return 'line'
  }
  const choices=['solo','cross','scatter','sweep','echo','fan'];
- if(wave>=3&&wave+1<nextLine&&lastPattern!=='line'&&waveRandom()<.55)choices.push('burst');
- return wavePick(choices.filter(k=>k!==lastPattern))
+ if(wave>=3&&wave+1<nextLine&&lastPattern!=='line'&&Math.random()<.55)choices.push('burst');
+ return pick(choices.filter(k=>k!==lastPattern))
 }
 function sendWave(){
  const opening=wave===0,pattern=choosePattern();
  const line=pattern==='line',burst=pattern==='burst',solo=pattern==='solo';
- const a=linked?{span:1305}:lane(0),capacity=linked?8:clamp(Math.floor(a.span/(unit*158)),3,8);
- const n=solo?1:line?capacity:burst?Math.min(capacity,wavePick([6,7])):
-  opening?wavePick([2,3]):Math.min(pattern==='cross'?4:5,Math.floor(waveRange(2,4.5)+stage*.49));
+ const a=lane(0),capacity=clamp(Math.floor(a.span/(unit*158)),3,8);
+ const n=solo?1:line?capacity:burst?Math.min(capacity,pick([6,7])):
+  opening?pick([2,3]):Math.min(pattern==='cross'?4:5,Math.floor(range(2,4.5)+stage*.49));
  // Let a big cut breathe. Single throws can lead into a quick follow-up.
- const fast=!line&&!burst&&!lastFast&&waveRandom()<(solo?.76:.34);
- const pace=fast?waveRange(.61,.82):lastFast||line||burst?waveRange(1.04,1.27):waveRange(.83,1.23);
+ const fast=!line&&!burst&&!lastFast&&Math.random()<(solo?.76:.34);
+ const pace=fast?range(.61,.82):lastFast||line||burst?range(1.04,1.27):range(.83,1.23);
  const gap=[1.48,1.24,1.04,.87,.70][stage]*pace;
- const spread=line||burst?waveRange(.83,.93):Math.min(.86,(n-1)*waveRange(.14,.205)*Math.max(1,H*2.12/a.span));
+ const spread=line||burst?range(.83,.93):Math.min(.86,(n-1)*range(.14,.205)*Math.max(1,H*2.12/a.span));
  const room=pattern==='cross'?.085:Math.min(.32,(.96-spread)/2);
- const center=waveRange(-room,room),direction=waveRandom()<.5?-1:1;
- const height=opening?waveRange(.54,.67):line||burst?waveRange(.50,.63):waveRange(.40,.71);
- const slope=direction*waveRange(.06,.17);
- const speed=.77+(height-.57)*.62-.028*stage+waveRange(-.035,.035);
- const drift=direction*waveRange(.16,.39);
+ const center=range(-room,room),direction=Math.random()<.5?-1:1;
+ const height=opening?range(.54,.67):line||burst?range(.50,.63):range(.40,.71);
+ const slope=direction*range(.06,.17);
+ const speed=.77+(height-.57)*.62-.028*stage+range(-.035,.035);
+ const drift=direction*range(.16,.39);
  const launchWindow=Math.min(gap*.70,remaining()-endWave,opening?.34:.62);
- const span=launchWindow*waveRange(.72,1),split=Math.floor(waveRange(1,Math.max(2,n)));
- const giftIndex=elapsed>=nextRare?Math.floor(waveRange(0,n)):-1;
- if(giftIndex>=0)nextRare=elapsed+waveRange(5.35,8.1);
+ const span=launchWindow*range(.72,1),split=Math.floor(range(1,Math.max(2,n)));
+ const giftIndex=elapsed>=nextRare?Math.floor(range(0,n)):-1;
+ if(giftIndex>=0)nextRare=elapsed+range(5.35,8.1);
  const pool=normTypes.slice();
  for(let i=0;i<n;i++){
   // Sample once, then mirror the entire throw for the second player.
   if(!pool.length)pool.push(...normTypes);
-  const k=i===giftIndex?nextPower():!opening&&waveRandom()<.036?'gold':
-   pool.splice(Math.floor(waveRange(0,pool.length)),1)[0];
+  const k=i===giftIndex?nextPower():!opening&&Math.random()<.036?'gold':
+   pool.splice(Math.floor(range(0,pool.length)),1)[0];
   const t=solo?.5:i/(n-1);
   let u=center+direction*(.5-t)*spread,origin=u-drift;
   let delay=0,y=height,duration=speed;
@@ -2631,30 +2602,30 @@ function sendWave(){
    y+=slope*(t-.5);
    origin=u-drift*.23;
    if(burst){
-    y+=.09*Math.sin(t*Math.PI)+waveRange(-.05,.05);
-    origin+=waveRange(-.095,.095);
-    if(i)delay=waveRange(0,Math.min(.11,launchWindow))
+    y+=.09*Math.sin(t*Math.PI)+range(-.05,.05);
+    origin+=range(-.095,.095);
+    if(i)delay=range(0,Math.min(.11,launchWindow))
    }
   }else if(pattern==='cross'){
    // Opposite starting sides, opposite targets. Stagger the trailing pair.
    const side=i%2?-direction:direction;
-   u=center+side*(i<2?waveRange(.08,.14):waveRange(.21,.27));
-   origin=center-side*waveRange(.31,.46);
-   delay=i<2?0:Math.min(span,waveRange(.15,.24));
+   u=center+side*(i<2?range(.08,.14):range(.21,.27));
+   origin=center-side*range(.31,.46);
+   delay=i<2?0:Math.min(span,range(.15,.24));
    y+=i<2?side*.04:-.08;
   }else{
    if(pattern==='sweep'){
     delay=t*span;
-    origin=center-direction*waveRange(.27,.47)
+    origin=center-direction*range(.27,.47)
    }else if(pattern==='fan'){
-    origin=center-drift*.42+waveRange(-.065,.065);
-    if(i)delay=waveRange(0,Math.min(.075,launchWindow))
+    origin=center-drift*.42+range(-.065,.065);
+    if(i)delay=range(0,Math.min(.075,launchWindow))
    }else{
-    if(i)delay=pattern==='echo'?(i<split?0:span*.88)+waveRange(0,span*.12):waveRange(0,Math.min(.19,launchWindow));
-    origin=Math.abs(u)<.16?u+wavePick([-1,1])*waveRange(.18,.45):u-Math.sign(u)*waveRange(.09,.46)
+    if(i)delay=pattern==='echo'?(i<split?0:span*.88)+range(0,span*.12):range(0,Math.min(.19,launchWindow));
+    origin=Math.abs(u)<.16?u+pick([-1,1])*range(.18,.45):u-Math.sign(u)*range(.09,.46)
    }
-   y+=waveRange(-.095,.095);
-   duration+=.50*(y-height)+waveRange(-.04,.04)
+   y+=range(-.095,.095);
+   duration+=.50*(y-height)+range(-.04,.04)
   }
   const dx=u-clamp(origin,-.55,.55);
   y=clamp(y,opening?.48:.37,.74);
@@ -2760,12 +2731,11 @@ function slice(blade,x,y,now){
 function locate(e){return [e.clientX*W/innerWidth,(1-e.clientY/innerHeight)*H]}
 const area=$('arena');
 function beginBlade(id,e,time){
- if(!drawable())return;
- let [x,y]=locate(e),p=players[mode==='duel'&&!linked&&x>=W/2?1:0];
+ let [x,y]=locate(e),p=players[mode==='duel'&&x>=W/2?1:0];
  pointers.set(id,{p,x,y,n:0,base:0,award:0,began:elapsed,last:elapsed,distance:0,time:time/1000})
 }
 function moveBlade(id,e,time){
- const b=pointers.get(id);if(!b||state!=='play'||!drawable())return;
+ const b=pointers.get(id);if(!b||state!=='play')return;
  if(e.getCoalescedEvents){
   for(let s of e.getCoalescedEvents()||[])slice(b,...locate(s),s.timeStamp/1000)
  }
@@ -2805,7 +2775,7 @@ if(window.PointerEvent){
 function rain(p){
  // A power-up may start earlier in one lane. Each player has their own cursor.
  const index=p.rainIndex++;
- if(!rainPlan[index])rainPlan[index]=linked?linked.rain(normTypes):{
+ if(!rainPlan[index])rainPlan[index]={
   k:pick(normTypes),u:range(-.46,.46),origin:range(-.48,.48),
   height:range(.46,.725),duration:range(.57,.77),pace:range(.72,1.28)
  };
@@ -2888,7 +2858,6 @@ function advance(dt){
  updateFX(dt)
 }
 function resize(){
- if(!drawable())return;
  const oldW=W,oldH=H,oldU=unit;
  H=900;W=H*innerWidth/innerHeight;unit=clamp(lane(0).width/1570,.48,1);
  for(const list of [fruits,pieces])for(let f of list){
@@ -2899,7 +2868,6 @@ function resize(){
  resolution();updateView()
 }
 function resolution(){
- if(!drawable())return;
  const ww=Math.round(innerWidth*scaleDPR*quality),hh=Math.round(innerHeight*scaleDPR*quality);
  const world=$('world'),fx=$('fx');
  if(world.width!==ww||world.height!==hh){
@@ -2915,11 +2883,8 @@ function tick(tickTime){
  if(state==='play'||state==='finish'){
   if(dt>1.25&&state==='play'){hold()}
   else{
-   if(linked&&state==='play')linked.step();
-   else{
    let budget=dt;
    while(budget>.000001&&(state==='play'||state==='finish')){let step=Math.min(budget,.025);advance(step);budget-=step}
-   }
    paint();
    if(dt>0&&dt<.3&&elapsed>1){
     frameAvg=.964*frameAvg+.036*dt*1000;qualityCooldown-=dt;
@@ -2929,7 +2894,7 @@ function tick(tickTime){
    }
   }
  }else if(state==='home')homeDust(tickTime);
-
+ requestAnimationFrame(tick)
 }
 
 // The menu and game share the same 3D model, shader, peel and pulp.
@@ -2948,7 +2913,6 @@ function buildCover(){
  return {scene,shells,decor,q,camera:new T.OrthographicCamera(0,1,1,0,1,5200)}
 }
 function showHomeDust(){
- if(!drawable())return;
  if(!fruitCover)fruitCover=buildCover();
  $('hero').append($('world'));
  const w=Math.round(innerWidth*scaleDPR),h=Math.round(innerHeight*scaleDPR);
@@ -2958,7 +2922,6 @@ function showHomeDust(){
  homeDust.last=-1000;homeDust(performance.now())
 }
 function homeDust(ms){
- if(!fruitCover||!drawable())return;
  if(homeDust.last&&ms-homeDust.last<(steady?1100:32))return;
  homeDust.last=ms;
  const {scene,shells,decor,q,camera}=fruitCover;
@@ -3097,242 +3060,6 @@ const updates=(()=>{
  return {home,mount}
 })();
 
-// A shared profile can contain multiple tabs. A name or screen size alone
-// never establishes a match. The two players have to accept the same offer.
-const pairing=(()=>{
- const key='qsg.duo.8';
- const uid=()=>window.crypto&&crypto.getRandomValues?Array.from(crypto.getRandomValues(new Uint32Array(4)),x=>x.toString(36)).join('-'):Date.now().toString(36)+'-'+Math.random().toString(36).slice(2)+'-'+Math.random().toString(36).slice(2);
- const id=uid(),seen=new Map(),routes=new Map();
- let channel=null,seq=0,room=null,loading=null,lastFailure=0;
- const canOpen=()=>state==='home'&&!document.hidden&&!assets.pending&&!$('creator').hasAttribute('open')&&
-  ($('modal').hidden||!!$('dualMenu')||!!$('pairLoad'));
- function receive(m,via){
-  if(!m||m.app!==key||m.from===id||typeof m.from!=='string'||m.to&&m.to!==id||
-     !Number.isSafeInteger(m.seq)||Math.abs(Date.now()-m.time)>4500)return;
-  if(via==='bc')routes.set(m.from,Date.now());
-  if((seen.get(m.from)||0)>=m.seq)return;
-  if(seen.size>48){seen.clear();routes.clear()}
-  seen.set(m.from,m.seq);
-  if(room)room.receive(m);
-  else if(m.type==='offer'&&Date.now()-lastFailure>12000&&canOpen())fetchRoom().then(r=>{if(r&&canOpen()&&Date.now()-m.time<2200)r.receive(m)})
- }
- function openChannel(){
-  if(!channel&&window.BroadcastChannel)try{
-   channel=new BroadcastChannel(key);channel.onmessage=e=>receive(e.data,'bc')
-  }catch(e){}
- }
- function send(type,data={},to=''){
-  const m={...data,app:key,from:id,to,type,seq:++seq,time:Date.now()};
-  let sent=false;
-  if(channel)try{channel.postMessage(m);sent=true}catch(e){}
-  // Discovery travels over both transports. Prefer the channel for play.
-  if(!sent||!to||Date.now()-(routes.get(to)||0)>1400)try{
-   localStorage.setItem(key,JSON.stringify(m));localStorage.removeItem(key);sent=true
-  }catch(e){}
-  return sent
- }
- openChannel();
- window.addEventListener('storage',e=>{
-  if(e.key===key&&e.newValue)try{receive(JSON.parse(e.newValue),'storage')}catch(err){}
- });
- window.addEventListener('pagehide',()=>{if(channel){channel.close();channel=null}});
- window.addEventListener('pageshow',openChannel);
- function fetchRoom(){
-  if(room)return Promise.resolve(room);
-  if(loading)return loading;
-  loading=new Promise(resolve=>{
-   const s=document.createElement('script');
-   let done=false;
-   const finish=()=>{
-    if(done)return;
-    done=true;clearTimeout(timeout);s.remove();
-    if(!room)lastFailure=Date.now();loading=null;resolve(room)
-   };
-   const timeout=setTimeout(finish,10000);
-   s.onload=s.onerror=finish;
-   s.src='media/pair-02f19fd3414f6df6.js';document.head.appendChild(s)
-  });
-  return loading
- }
- function close(){
-  if(room&&room.active){room.close();return}
-  if(state==='home')$('modal').hidden=true
- }
- function same(){
-  close();sound.init();assets.play('duel')
- }
- function choose(){
-  const recommend=innerWidth>=900&&innerWidth/innerHeight>1.2&&innerWidth/innerHeight<2.35;
-  function option(id,two,label,note){
-   const boxes=two?'<rect x="2" y="8" width="32" height="25" rx="4"/><rect x="46" y="8" width="32" height="25" rx="4"/>':
-    '<rect x="2" y="8" width="76" height="25" rx="4"/><path stroke-dasharray="3 3" d="M40 9v23"/>';
-   return '<button id="'+id+'" class="duoChoice '+(two===recommend?'pick':'')+'">'+
-    '<svg viewBox="0 0 80 42" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true">'+boxes+
-    '<path stroke="#cdff39" stroke-width="4" stroke-linecap="round" d="M12 25l12-9"/><path stroke="#59dfff" stroke-width="4" stroke-linecap="round" d="M56 16l12 9"/></svg>'+
-    '<b>'+label+'</b><span>'+note+'</span>'+(two===recommend?'<small>推荐</small>':'')+'</button>'
-  }
-  panel(title('双人对战')+'<div class="sub">90 秒 · 比拼总分</div><div id="dualMenu">'+
-    option('sameScreen',false,'同屏对战','一块屏幕，左右各一人')+option('twoScreens',true,'双屏对战','中控和副驾各玩一屏')+'</div><p class="duoNote">停车后体验 · 双屏对战需要两块屏能互通</p>');
-  $('sameScreen').onclick=same;
-  $('twoScreens').onclick=async()=>{
-   sound.init();
-   if(room){room.roles();return}
-   panel(title('双屏对战')+'<p id="pairLoad">正在准备连接…</p><div class="bottom">'+btn('sameScreen','改玩同屏')+'</div>');
-   $('sameScreen').onclick=same;
-   const current=$('pairLoad'),r=await fetchRoom();
-   if(!current||current!==$('pairLoad')||!canOpen())return;
-   if(r)r.roles();
-   else{choose();toast('双屏功能加载失败，请重试')}
-  }
- }
- return {choose,close,register(factory){if(!room)room=factory({id,uid,send,same,canOpen})},
-  get session(){return room&&room.active?room:null}}
-})();
-
-// The surface can vanish independently of the document on car WebViews.
-function drawable(){return innerWidth>1&&innerHeight>1}
-const lifecycle=(()=>{
- let frame=null,back=false,lost=false,repairTimer=0,lastFrame=performance.now(),stopped=false;
- const failed=$('screenRetry'),missing=new Set();
- function stop(){
-  if(frame!==null)cancelAnimationFrame(frame);
-  frame=null
- }
- function schedule(){
-  if(frame===null&&!back&&!lost&&!missing.size&&!stopped&&!document.hidden&&drawable())frame=requestAnimationFrame(step)
- }
- function step(t){
-  frame=null;
-  if(back||lost||missing.size||stopped||document.hidden||!drawable())return;
-  lastFrame=performance.now();
-  try{tick(t)}catch(err){broken(err)}
-  schedule()
- }
- function pause(){
-  pointers.clear();
-  assets.cancel();
-  if(pairing.session)pairing.session.suspend();
-  else hold()
- }
- function hide(){
-  back=true;stop();pause()
- }
- function broken(err){
-  console.warn('Frame recovery',err);
-  stopped=true;stop();failed.hidden=false;
-  try{pause()}catch(e){}
- }
- function measure(){
-  if(!drawable()){stop();pause();return}
-  if(lost||missing.size||document.hidden||back||stopped)return;
-  try{resize();schedule()}catch(e){broken(e)}
- }
- function wake(){
-  if(document.hidden)return;
-  const restart=back||frame===null||performance.now()-lastFrame>1100;
-  back=false;
-  if(!drawable())return;
-  if(renderer&&renderer.getContext().isContextLost()){if(lost)repair();else onLoss();return}
-  if(lost)restored();
-  for(const el of missing)recover2D(el);
-  if(restart){
-   stop();lastTick=lastFrame=performance.now();
-   if(state==='play')pause()
-  }
-  measure();
-  if(pairing.session)pairing.session.wake()
- }
- function onLoss(event){
-  if(event)event.preventDefault();
-  if(lost)return;
-  lost=true;stop();pause();
-  clearTimeout(repairTimer);
-  repairTimer=setTimeout(repair,1050)
- }
- function restoreDisplay(){
-  for(const sheet of liquidMaps)if(sheet.image)sheet.needsUpdate=true;
-  lost=false;stopped=false;failed.hidden=true;
-  lastFrame=lastTick=performance.now();measure()
- }
- function restored(){
-  clearTimeout(repairTimer);
-  if(!lost)return;
-  try{renderer.resetState();restoreDisplay()}catch(e){repair()}
- }
- function repair(){
-  clearTimeout(repairTimer);
-  if(!lost||document.hidden||back)return;
-  try{
-   const old=$('world'),fresh=old.cloneNode(false);
-   unwatch(old);
-   if(renderer)try{renderer.dispose()}catch(e){}
-   old.parentNode.replaceChild(fresh,old);
-   makeRenderer();
-   watch($('world'));
-   if(!renderer&&!flatCoat)flatCoat=canvas(272,200).getContext('2d');
-   restoreDisplay()
-  }catch(e){broken(e)}
- }
- // A 2D overlay can lose its backing store separately from WebGL.
- function recover2D(el){
-  if(!missing.has(el)||document.hidden||back)return;
-  try{
-   const ctx=el.getContext('2d');
-   if(!ctx||!ctx.isContextLost||ctx.isContextLost()){
-    const fresh=el.cloneNode(false),next=fresh.getContext('2d');
-    if(!next||(next.isContextLost&&next.isContextLost()))throw Error('Canvas unavailable');
-    el.parentNode.replaceChild(fresh,el);
-    if(el.id==='fx')g=next;
-    if(el.id==='dust')dustCtx=next;
-    watch2D(fresh)
-   }
-   missing.delete(el);measure()
-  }catch(err){broken(err)}
- }
- function watch2D(el){
-  el.addEventListener('contextlost',()=>{
-   if(!el.isConnected||missing.has(el))return;
-   missing.add(el);stop();pause();
-   setTimeout(()=>recover2D(el),1050)
-  });
-  el.addEventListener('contextrestored',()=>{if(missing.delete(el))measure()})
- }
- function watch(el){
-  if(!renderer){watch2D(el);return}
-  el.addEventListener('webglcontextlost',onLoss);
-  el.addEventListener('webglcontextrestored',restored)
- }
- function unwatch(el){
-  el.removeEventListener('webglcontextlost',onLoss);
-  el.removeEventListener('webglcontextrestored',restored)
- }
- function init(){
-  watch($('world'));
-  watch2D($('fx'));watch2D($('dust'));
-  document.addEventListener('visibilitychange',()=>document.hidden?hide():wake());
-  document.addEventListener('freeze',hide);
-  document.addEventListener('resume',wake);
-  window.addEventListener('pagehide',hide);
-  window.addEventListener('pageshow',wake);
-  window.addEventListener('focus',wake);
-  window.addEventListener('resize',measure);
-  window.addEventListener('orientationchange',()=>setTimeout(measure,120));
-  if(window.visualViewport)window.visualViewport.addEventListener('resize',measure);
-  failed.onclick=()=>location.reload();
-  // On some restored tabs the browser silently drops the scheduled frame.
-  setInterval(()=>{
-   if(document.hidden||back||stopped)return;
-   if(!drawable()){if(frame!==null||state==='play')measure();return}
-   if(missing.size)return;
-   if(!lost&&renderer&&renderer.getContext().isContextLost()){onLoss();return}
-   if(lost){if(renderer&&!renderer.getContext().isContextLost())restored();return}
-   if((frame===null||performance.now()-lastFrame>1800)&&frame!==0)wake()
-  },1100);
-  lastFrame=performance.now();schedule()
- }
- return {init,get available(){return !back&&!lost&&!missing.size&&!stopped&&!document.hidden&&drawable()}}
-})();
-
 const icon=id=>'<svg class="ic"><use href="#i-'+id+'"/></svg>';
 const title=text=>'<h1 id="title">'+text+'</h1>';
 const numbers=(...values)=>'<div class="numbers">'+values.map(([l,v])=>'<div>'+l+'<b>'+v+'</b></div>').join('')+'</div>';
@@ -3393,8 +3120,7 @@ function showHome(){refreshPage();showHomeDust();updates.home()}
 function showBoard(){
  refreshPage();
  $('timebox').querySelector('use').setAttribute('href',mode==='bomb'?'#i-bomb':'#i-time');
- $('hud').innerHTML=players.map((p,i)=>'<div class="readout" id="p'+i+'"><div class="value"><strong>0</strong><span>'+icon('cup')+(mode==='duel'?(linked?linked.selfName:(i?'右侧':'左侧')):stamp(bestScore()))+'</span></div><div class="meter">'+icon('flame')+'<i><em></em></i><small></small></div><div class="lives"></div><div class="buff"></div></div>').join('');
- if(linked)$('hud').insertAdjacentHTML('beforeend','<div class="readout opponent"><div class="value"><strong id="rivalPoints">0</strong><span>'+linked.rivalName+'</span></div></div>');
+ $('hud').innerHTML=players.map((p,i)=>'<div class="readout" id="p'+i+'"><div class="value"><strong>0</strong><span>'+icon('cup')+(mode==='duel'?(i?'右侧':'左侧'):stamp(bestScore()))+'</span></div><div class="meter">'+icon('flame')+'<i><em></em></i><small></small></div><div class="lives"></div><div class="buff"></div></div>').join('');
  for(let p of players){
   let get=q=>$('p'+p.index).querySelector(q);
   p.view={score:get('strong'),bar:get('em'),text:get('small'),buff:get('.buff'),lives:get('.lives')}
@@ -3422,7 +3148,6 @@ function showScore(){
    }
   }
  }
- if(linked)linked.score();
  writes($('timer'),timeString(Math.ceil(remaining())));
  $('timebox').classList.toggle('final',stage===4);
  $('progress').style.transform='scaleX('+remaining()/(90+bonus)+')'
@@ -3467,7 +3192,7 @@ function instructions(){
  '<h2>一刀连切</h2><p>手指划过或按住鼠标拖动。一次划中 2 / 3 / 4 / 5 / 6～7 / 8 个及以上，整刀分别得 1.5 / 2 / 3 / 4 / 5 / 8 倍分。一刀切中 3 个亮起青色双刃，5 个迸出金色火花，8 个引来紫金闪电。连击可更快点燃 8 秒狂热，刀锋随之燃起火焰。</p>'+
  '<h2>经典挑战 · 90 秒</h2><p>3 颗心，漏掉普通水果扣 1 颗，随后保护 2 秒。缺心时每切 12 个回 1 颗。特殊果、狂热和水果雨期间免扣心。最后 15 秒积分翻倍。终场来回划动连砍巨瓜，第一刀 500 基础分，再砍每刀 50 基础分，十刀满斩另奖 500 分。</p>'+
  '<h2>炸弹挑战 · 90 秒</h2><p>沿用经典挑战的规则，单独计榜。让黑色炸弹落下就能安全避开。划中炸弹会断连并扣 1 颗心，和漏果共用 2 秒保护。狂热和水果雨期间也要避开炸弹。火焰刀只加宽切水果的范围，彩虹果能安全拆除屏幕上的炸弹。</p>'+
- '<h2>双人对战 · 90 秒</h2><p>同屏时左右各切一侧，需多点触控。双屏时请在中控和副驾打开同一个游戏页面，一边发起邀请，另一边加入。两边都准备好后比总分，切到后台会暂停。没有时间果，不扣心。中途结算不判胜负、不进榜。</p>'+
+ '<h2>双人对战 · 90 秒</h2><p>两人各切一侧，90 秒比总分，需要多点触控屏。没有时间果，不扣心。中途结算不判胜负、不进榜。</p>'+
  '<h2>基础分与特殊果</h2><p>苹果、甜橙 10 分，草莓、猕猴桃 15 分，菠萝 20 分，西瓜 30 分，椰子 50 分，黄金苹果 100 分。</p><p>发光特殊果 30 分。闪电香蕉引来 8 秒水果雨，冰冻西瓜减速 5 秒，钻石果双倍 10 秒，彩虹果清屏，火焰菠萝加宽刀锋 7 秒，时间果加 5 秒，每局最多加 15 秒。</p>'+
  '<h2>快捷键</h2><p>空格或 P 暂停，M 切换音效，F 全屏。车内请停车后体验。</p><div id="versionTools"></div></div>');
  updates.mount()
@@ -3490,12 +3215,12 @@ function updateView(){
  if(state==='home')showHomeDust();
  if(state==='paused'||state==='done')paint()
 }
-for(let k in modes)$(k).onclick=k==='duel'?pairing.choose:()=>assets.play(k);
+for(let k in modes)$(k).onclick=()=>assets.play(k);
 $('pause').onclick=hold;$('wide').onclick=fullscreen;$('audio').onclick=toggleSound;
 $('help').onclick=instructions;$('rank').onclick=()=>rankings(mode);
-$('close').onclick=pairing.close;
-$('modal').onclick=e=>{if(e.target===$('modal')&&state==='home'&&!$('close').hidden)pairing.close()};
-function togglePause(){if(state==='paused'&&!linked)resume();else if(state==='play')hold()}
+$('close').onclick=()=>{$('modal').hidden=true};
+$('modal').onclick=e=>{if(e.target===$('modal')&&state==='home')$('modal').hidden=true};
+function togglePause(){if(state==='paused')resume();else if(state==='play')hold()}
 document.addEventListener('keydown',e=>{
  if(e.repeat)return;
  if(creator.hasAttribute('open')){
@@ -3504,14 +3229,15 @@ document.addEventListener('keydown',e=>{
  }
  if(e.code==='KeyM')toggleSound();else if(e.code==='KeyF')fullscreen();
  else if(['Escape','KeyP','Space'].includes(e.code)){
-  if(state==='home'&&e.code==='Escape'){assets.cancel();if(!$('close').hidden)pairing.close()}
+  if(state==='home'&&e.code==='Escape'){assets.cancel();$('modal').hidden=true}
   if(state==='paused'||state==='play'){e.preventDefault();togglePause()}
  }
 });
+document.addEventListener('visibilitychange',()=>{if(document.hidden){assets.cancel();hold()}});
 document.addEventListener('fullscreenchange',()=>switchIcon('wide',document.fullscreenElement?'normal':'wide',document.fullscreenElement?'退出全屏':'全屏'));
-
+window.addEventListener('resize',resize);
 window.addEventListener('contextmenu',e=>e.preventDefault());
-resize();showHome();lifecycle.init();
+resize();showHome();requestAnimationFrame(tick);
 document.body.removeAttribute('data-loading');
 assets.attach();
 // Prepare the in-game shaders and texture uploads while the menu is on screen.
@@ -3519,7 +3245,7 @@ const warm=Object.keys(catalog);
 function preload(){
  if(!warm.length)return;
  const key=warm.shift(),m=model(key);
- if(renderer&&state==='home'&&lifecycle.available){
+ if(renderer&&state==='home'){
   renderer.initTexture(m.rind.uniforms.skin.value);
   renderer.initTexture(m.flesh.uniforms.skin.value);
   if(key==='apple'){
