@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,height=device-height,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#030705">
-<meta name="juice-build" content="6">
-<meta name="juice-version" content="1.1.1">
-<link rel="preload" href="media/three-6bfecb3aafbb3b00.js" as="script">
+<meta name="juice-build" content="7">
+<meta name="juice-version" content="1.1.2">
+<link id="engineFile" rel="preload" href="media/three-game-27bf97ef08937869.js" as="script" fetchpriority="high">
 <title>一刀爆汁 E版 · 香水还得是六神</title>
 <style>*{box-sizing:border-box;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;touch-action:none}
 :root{color-scheme:dark;--acid:#d0ff32;--txt:#fbfff5;--u:clamp(6px,min(1vh,2.1vw),18px);--s:min(.98vh,.5vw);--edge:3.5vw;--pad:clamp(12px,4.9vh,80px);font:500 16px/1.45 "PingFang SC","Microsoft YaHei",system-ui,sans-serif}
@@ -295,6 +295,370 @@ button.credit:hover{background:transparent;color:white}
  }
 })();
 </script>
+<script id="sprayRecipe" type="text/plain">// This runs in a dedicated worker, never on the touch/render thread.
+// The build inserts the original seeded renderer from 制作/fluid.cjs.
+const TAU=Math.PI*2,w=544,h=400,n=16;
+const pow=Math.pow,clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
+let seed=37;
+const r=(a,b)=>a+((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296)*(b-a);
+function params(v){
+ const streams=[],balls=[],holes=[],base=(v===0?.78:.67);
+ for(let i=0;i<10;i++){
+  let a=(i-4.4)*.145+r(-.05,.05),len=r(.43,.96)*(1-.31*Math.abs(a)),bend=r(-.19,.21),width=r(.017,.046),freq=r(6,13),phase=r(0,TAU);
+  if(i===4||i===6)len=r(.78,.865);
+  const path=t=>[t*len*Math.cos(a),t*len*Math.sin(a)+t*t*bend+t*.037*Math.sin(t*freq+phase)];
+  if(Math.abs(path(1)[1])>.324){bend-=Math.sign(path(1)[1])*(Math.abs(path(1)[1])-.318)}
+  for(let j=0;j<108;j++){
+   const f=j/107,[x,y]=path(f),rad=width*(1.17-.95*f)*(.83+.22*Math.cos(f*17+phase)+.16*Math.cos(f*38+phase));
+   streams.push([x,y,rad+.003+.038*(1-f)**6+width*.21*Math.exp(-(((1-f)*60)**2)),f,len,r(.78,1.3),phase,i])
+  }
+  for(let j=0;j<26;j++){
+   let f=r(.28,1.13),[x,y]=path(f),dx=r(-.052,.052),dy=r(-.092,.092);
+   balls.push([x+dx,y+dy,r(.002,.009)*(j%7?1:1.95),r(.68,1.2),r(.4,1),i])
+  }
+  for(let j=0;j<11;j++){
+   let f=r(.2,.91),[x,y]=path(f);
+   holes.push([x+r(-.01,.01),y+r(-.03,.03),r(.0028,.021),r(.1,.96)])
+  }
+ }
+ for(let i=0;i<1200;i++){
+  let x=r(.001,.46),y=r(-1,1)*(.054+.37*x)*(1-clamp((x-.25)*4)),sz=r(.013,.037);
+  streams.push([x,y,sz,x*2,1,r(.6,1),r(0,TAU),10])
+ }
+ return {streams,balls,holes}
+}
+function render(p,index){
+ let t=index/(n-1),m=new Float32Array(w*h),data=new Uint8Array(w*h*4);
+ function blob(x,y,s,wt){
+  const R=s*w;if(R<.6)return;x=(x+.045)*w;y=h*.5+y*w;
+  const x0=Math.max(0,Math.floor(x-R)),x1=Math.min(w-1,Math.ceil(x+R)),y0=Math.max(0,Math.floor(y-R)),y1=Math.min(h-1,Math.ceil(y+R)),rr=1/(R*R);
+  for(let j=y0;j<=y1;j++)for(let i=x0;i<=x1;i++){
+   const d=1-((j-y)**2+(i-x)**2)*rr;if(d>0)m[j*w+i]+=wt*d*d
+  }
+ }
+ const step=1-t;
+ for(let [x,y,rad,f,len,z,phase,i] of p.streams){
+  const life=clamp(1-t*(i===10?2.25:1.1)+f*.18+.12*Math.sin(phase+25*f));
+  const nx=x*(.93+t*.085)+t*t*(.09+z*.028),ny=y*(.67+.56*t)+t*.014*Math.sin(x*19+phase)+t*t*(1-.78*x)*.065;
+  blob(nx,ny,rad*life*1.73,i===10?.46:1.45);
+ }
+ for(let [x,y,rad,born] of p.holes){
+  let a=clamp((t-born*.55)*3+.42);
+  blob(x*(.93+t*.085)+t*t*.11,y*(.67+.56*t)+t*t*(1-.78*x)*.065,rad*(.62+t*2.2)*a,-11)
+ }
+ for(let [x,y,rad,v,z,i] of p.balls){
+  blob(x*(.92+t*.12)+t*t*.07*v,y*(.69+.46*t*v)+.084*z*t*t,rad*(1-.37*t)*1.57,2.15)
+ }
+ 
+ function height(i){return Math.sqrt(Math.max(0,Math.min(m[i],122))+.29)}
+ for(let j=1;j<h-1;j++)for(let i=1;i<w-1;i++){
+  let k=j*w+i,v=m[k];
+  if(v<.34)continue;
+  let x=1.9*(height(k-1)-height(k+1)),y=1.9*(height(k-w)-height(k+w));
+  x+=.24*Math.sin(i*.163+j*.083+t*4)*Math.cos(j*.066)+.11*Math.sin(j*.68-i*.23);
+  y+=.29*Math.sin(i*.078+j*.18-t*3)+.15*Math.cos(j*.49-i*.26);
+  let z=1/Math.sqrt(1+x*x+y*y);x*=z;y*=z;
+  const dot=(a,b,c)=>clamp(a*x+b*y+c*z);
+  let hi=pow(dot(-.27,-.63,.73),26)*.88+pow(dot(.7,.2,.685),43)*.96+pow(dot(.06,.86,.507),58)*1.3+pow(dot(-.87,.11,.48),21)*.6;
+  let fresnel=(1-z)**2,edge=1-clamp((v-.34)*.49),noise=.025*r(-1,1);
+  const value=clamp(.28+.19*z-.075*y+.12*Math.sin(3*x+5*y+.067*i+.052*j+.72*Math.cos(.09*j-.06*i))+noise+.51*fresnel+.3*edge+hi);
+  let offset=k*4;
+  data[offset]=data[offset+1]=data[offset+2]=255*value;
+  data[offset+3]=255*clamp((v-.34)*2.2)*clamp((w-i)*.036)*clamp((h-j)*.052)*clamp(j*.052)*clamp(i*.06)*clamp(.85+.16*hi+.17*edge-.08*t)
+ }
+ return data
+}
+
+function atlas(index,progress){
+ const p=params(index);
+ // Retain every nonzero grayscale/alpha pair. Rows use 16-bit positions
+ // and lengths. Reuse the same format for transfer and Cache Storage.
+ const words=new Uint16Array((w+3)*h*n);
+ let cursor=0;
+ for(let frame=0;frame<n;frame++){
+  const pixels=render(p,frame);
+  for(let y=0;y<h;y++){
+   const row=y*w*4;
+   const empty=x=>!pixels[row+4*x]&&!pixels[row+4*x+3];
+   let x=0;
+   while(x<w){
+    while(x<w&&empty(x))x++;
+    if(x===w)break;
+    const start=x;
+    words[cursor++]=start;
+    const lengthPos=cursor++;
+    // Two zero pixels pay for the next span header.
+    while(x<w&&!(empty(x)&&(x+1===w||empty(x+1)))){
+     words[cursor++]=pixels[row+4*x]|pixels[row+4*x+3]<<8;x++
+    }
+    words[lengthPos]=x-start
+   }
+   words[cursor++]=w
+  }
+  progress(index,frame+1)
+ }
+ return words.slice(0,cursor).buffer
+}
+self.onmessage=({data})=>{
+ const index=data.index;
+ seed=data.seed;
+ const buffer=atlas(index,(index,frame)=>postMessage({index,frame}));
+ postMessage({index,buffer},[buffer])
+};
+</script>
+<script>
+'use strict';
+// Prefer either cache from a previous visit. A missed deadline, blocked
+// worker or non-identical output keeps the original WebP/PNG path intact.
+function prepareSheets(sheets,readCache,valid,progress){
+ const jobs=sheets.map((sheet,index)=>{
+  const job={index,sheet};
+  job.result=new Promise(resolve=>{job.resolve=resolve});
+  return job
+ });
+ let worker,url,timer,stopped=false;
+ const todo=[];
+ function stop(){
+  if(stopped)return;
+  stopped=true;
+  clearTimeout(timer);
+  if(worker)worker.terminate();
+  if(url)URL.revokeObjectURL(url);
+  for(const job of jobs)job.resolve(null)
+ }
+ function next(){
+  if(!todo.length||stopped){stop();return}
+  const job=todo[0],spec=job.sheet.local;
+  const start=performance.now();
+  clearTimeout(timer);
+  timer=setTimeout(stop,450);
+  worker.onmessage=async e=>{
+   if(stopped||!e.data||e.data.index!==job.index)return;
+   try{
+    const {frame,buffer}=e.data;
+    if(frame){
+     if(frame===1){
+      clearTimeout(timer);
+      timer=setTimeout(stop,1250)
+     }
+     // A device that needs several seconds per sheet is better served
+     // by the precomputed files. Never launch more than one worker.
+     if(frame===4&&performance.now()-start>450){stop();return}
+     progress(job.sheet,frame/17);
+     return
+    }
+    if(!buffer||!await valid(buffer,spec)){stop();return}
+    if(stopped)return;
+    job.resolve({data:buffer,generated:true});
+    todo.shift();next()
+   }catch(e){stop()}
+  };
+  worker.postMessage({index:job.index,seed:spec.seed})
+ }
+ async function begin(){
+  const missing=await Promise.all(jobs.map(async job=>{
+   const item=job.sheet;
+   const [raw,image,png]=await Promise.all([item.local,item,item.fallback].map(readCache));
+   if(raw)job.resolve({data:raw,generated:true,fromCache:true});
+   else if(image)job.resolve({data:image,fromCache:true});
+   else if(png)job.resolve({data:png,fromCache:true,png:true});
+   else return job
+  }));
+  todo.push(...missing.filter(Boolean));
+  if(!todo.length||!window.Worker||navigator.deviceMemory<=1){stop();return}
+  const code=document.getElementById('sprayRecipe').textContent;
+  url=URL.createObjectURL(new Blob([code],{type:'application/javascript'}));
+  worker=new Worker(url);
+  worker.onerror=event=>{event.preventDefault();stop()};
+  worker.onmessageerror=stop;
+  next()
+ }
+ begin().catch(stop);
+ return jobs.map(job=>job.result)
+}
+// Files have content-based names. Only decoded, verified assets are kept across
+// releases. The normal HTTP cache remains usable if Cache Storage is disabled.
+const assets=(()=>{
+ const media={"sheets":[{"url":"media/spray0-c4547a9d1748c020.webp","size":512684,"hash":"c4547a9d1748c02026b55f7e7cedd026ba937f029224cafcdb105224de9eea96","fallback":{"url":"media/compat0-79469d03da93b2fa.png","size":1699038,"hash":"79469d03da93b2fa024f7ffd400d7be805cccf3694cf1f59a1010a98aacbe68e"},"local":{"url":"./generated/spray0-95c077fed9104ad0","size":1180152,"hash":"95c077fed9104ad02a24009f36689f4b4c29da3b4176106572b7ffd5ad3dd683","seed":37}},{"url":"media/spray1-0cb9c1b5b23186ca.webp","size":546610,"hash":"0cb9c1b5b23186ca316a8bbb0f9e375454f72b010db7330430d0870750fd2b21","fallback":{"url":"media/compat1-8b818416e4571db9.png","size":1852229,"hash":"8b818416e4571db95227bc7e6f59f86315b5b29c4729a410bebc708e6b720af2"},"local":{"url":"./generated/spray1-c8984e3e1e95b34f","size":1329130,"hash":"c8984e3e1e95b34fa634268a771e1afadf679ec57501bc9d876b0333b29a576b","seed":2006500696}}],"hits":{"url":"media/hits-fb54fef1e7734296.bin","size":557272,"hash":"fb54fef1e773429636a6fff4e31625bbd12131640202c702e47fff02a77df0d8","layout":{"apple":[11680],"orange":[15040],"berry":[11200],"kiwi":[12416],"pine":[13184],"coco":[17120],"melon":[20320],"chop":[9920],"swipe":[6560,6560],"edge":[9920],"roar":[13600],"arc":[20800],"smash":[43840]}},"extra":{"url":"media/takes-5d0382370c0da7a5.bin","size":623714,"hash":"5d0382370c0da7a52f28b6ee745dd1c6da3b5c091fe88d8356ceeb5beefb9712","layout":{"apple":[11680,11680],"orange":[15040,15040],"berry":[11200],"kiwi":[12416],"pine":[13184],"coco":[17120,17120],"melon":[20320,20320],"chop":[9920,9920,9920],"edge":[9920],"roar":[13600],"arc":[20800]}},"blast":{"url":"media/blast-a4bd6f83d1d712ba.bin","size":77060,"hash":"a4bd6f83d1d712baec5f06620f38e701c11676bf70be42d601b0c14282af6b9f","layout":{"blast":[23680]}}};
+ const status=document.getElementById('mediaStatus'),action=document.getElementById('loadAction'),label=document.getElementById('loadingText');
+ let attached=false;
+ let queued='',retryMode='';
+ function required(mode){
+  const files=[media.hits,...media.sheets];
+  if(mode==='bomb')files.push(media.blast);
+  return files
+ }
+ const ready=mode=>required(mode).every(item=>item.done);
+ const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+ const storage=(async()=>{
+  try{return await window.caches.open('qieshuiguo-media-v1')}catch(e){return null}
+ })();
+ async function valid(bytes,item){
+  if(!bytes||bytes.byteLength!==item.size)return false;
+  if(!window.crypto||!window.crypto.subtle)return true;
+  const digest=await crypto.subtle.digest('SHA-256',bytes);
+  return Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('')===item.hash
+ }
+ async function cached(item){
+  try{
+   const cache=await storage;
+   if(!cache)return;
+   const response=await cache.match(item.url);
+   if(!response)return;
+   const data=await response.arrayBuffer();
+   if(await valid(data,item))return data;
+   await cache.delete(item.url)
+  }catch(e){}
+ }
+ async function remember(item,bytes){
+  try{
+   const cache=await storage;
+   if(cache)await cache.put(item.url,new Response(bytes))
+  }catch(e){}
+ }
+ // Timeout on a stalled connection, not a long but progressing download.
+ function request(item,retry){
+  return new Promise((resolve,reject)=>{
+   const req=new XMLHttpRequest();
+   let timer;
+   function stalled(){clearTimeout(timer);timer=setTimeout(()=>req.abort(),12000)}
+   function fail(){clearTimeout(timer);reject(Error('Download interrupted'))}
+   req.open('GET',item.url+(retry?'?retry='+Date.now():''));
+   req.responseType='arraybuffer';
+   req.onprogress=e=>{stalled();item.loaded=Math.min(item.size,e.loaded);render()};
+   req.onerror=req.onabort=req.ontimeout=fail;
+   req.onload=()=>{
+    clearTimeout(timer);
+    if(req.status!==200)return fail();
+    resolve(req.response)
+   };
+   req.send();stalled()
+  })
+ }
+ function readCache(item){return Promise.race([cached(item),delay(250)])}
+ const sheets=prepareSheets(media.sheets,readCache,valid,(item,fraction)=>{
+  item.loaded=Math.floor(item.size*fraction);
+  if(attached)render()
+ });
+ async function download(item,checked=false){
+  // Some private webviews never settle a cache read. Don't block startup.
+  const hit=!checked&&await readCache(item);
+  if(hit)return {data:hit,fromCache:true};
+  for(let attempt=0;attempt<2;attempt++){
+   try{
+    const bytes=await request(item,item.retry||attempt>0);
+    if(await valid(bytes,item))return {data:bytes,fromCache:false}
+   }catch(e){}
+   item.loaded=0;item.retry=true;
+   if(!attempt)await delay(400)
+  }
+  throw Error('Media unavailable')
+ }
+ // Look for the sound bank while the engine loads. If the cache is
+ // empty, start its request as soon as the engine leaves the network.
+ // attach() also releases the gate on browsers without preload support.
+ let release;
+ const networkFree=new Promise(resolve=>{release=resolve});
+ document.getElementById('engineFile').addEventListener('load',()=>release(),{once:true});
+ let openingBank=readCache(media.hits).then(async hit=>{
+  if(hit)return {data:hit,fromCache:true};
+  await networkFree;
+  return download(media.hits,true)
+ }).catch(()=>null);
+ function render(){
+  if(!attached)return;
+  if(ready(queued||retryMode)){status.hidden=true;return}
+  const items=required(queued||retryMode);
+  const failed=items.some(item=>item.failed);
+  const total=items.reduce((sum,item)=>sum+item.size,0);
+  const progress=items.reduce((sum,item)=>sum+(item.done?item.size:item.loaded||0),0);
+  const value=Math.min(99,Math.floor(100*progress/total));
+  status.hidden=false;
+  $('loaded').style.transform='scaleX('+(value/100)+')';
+  label.textContent=failed?'加载中断':(queued?modes[queued]+' · 即将开局':'准备音效和特效')+'　'+value+'%';
+  action.hidden=!failed&&!queued;
+  action.textContent=failed?'重新加载':'取消';
+  for(const key in modes)$(key).classList.toggle('queued',key===queued)
+ }
+ function cancel(){
+  queued=retryMode='';
+  for(const key in modes)$(key).classList.remove('queued');
+  render()
+ }
+ function complete(){
+  if(!attached)return;
+  render();
+  if(!ready(queued))return;
+  // Alternate takes never contend with the initial downloads. A late blast
+  // response cannot start a cancelled round or switch modes during play.
+  if(!media.extra.failed)load(media.extra);
+  if(!queued)return;
+  const selected=queued;
+  cancel();
+  if(state==='home'&&!document.hidden&&$('modal').hidden&&!$('creator').hasAttribute('open'))start(selected)
+ }
+ async function load(item){
+  if(item.busy||item.done)return;
+  item.busy=true;item.failed=false;
+  try{
+   const index=media.sheets.indexOf(item);
+   let source=index>=0?await sheets[index]:null;
+   if(index>=0)sheets[index]=null;
+   if(item===media.hits&&openingBank){
+    source=await openingBank;openingBank=null;
+    if(!source)throw Error('Initial sound bank unavailable')
+   }
+   if(source&&source.generated){
+    try{
+     installGenerated(index,source.data);
+     if(!source.fromCache)remember(item.local,source.data);
+     item.done=true
+    }catch(e){source=null}
+   }
+   if(!item.done){
+    if(!source)source=await download(item,index>=0&&!!item.fallback);
+    const {data,fromCache}=source,bytes=new Uint8Array(data);
+    if(item.layout){
+     sound.install(await decodePCM(bytes,item.layout,item===media.extra))
+    }else{
+     try{await installSheet(index,bytes,item.fallback&&!source.png?'image/webp':'image/png')}
+     catch(e){
+      if(!item.fallback)throw e;
+      media.sheets[index]=item.fallback;
+      return load(item.fallback)
+     }
+    }
+    item.done=true;
+    if(!fromCache)remember(item,data)
+   }
+  }catch(e){
+   item.failed=true;item.retry=true;item.loaded=0;
+   if(queued&&required(queued).includes(item)){retryMode=queued;queued=''}
+   console.warn('Media',item.url,e.message)
+  }finally{item.busy=false}
+  complete()
+ }
+ function prepare(){
+  if(!attached)return;
+  required(queued).forEach(load);
+  if(ready(queued)&&media.extra.failed)load(media.extra);
+  complete()
+ }
+ function play(mode){
+  if(state!=='home')return;
+  // Unlock Web Audio on the real touch even when round start is deferred.
+  sound.init();retryMode='';queued=mode;prepare()
+ }
+ action.onclick=()=>{if(queued)cancel();else if(retryMode)play(retryMode);else prepare()};
+ window.addEventListener('online',prepare);
+ window.addEventListener('pagehide',cancel);
+ function attach(){
+  attached=true;release();prepare()
+ }
+ return {attach,prepare,play,cancel,get ready(){return ready(queued)},get pending(){return !!queued},get complete(){return !!media.extra.done}}
+})();
+
+</script>
 <section id="arena" hidden aria-label="切水果区域">
  <div id="rays"><i id="shade0"></i><i id="shade1"></i></div>
  <div class="credit" id="signature" aria-hidden="true"></div>
@@ -336,7 +700,7 @@ button.credit:hover{background:transparent;color:white}
  </div>
 </dialog>
 <div id="toast" hidden></div>
-<script src="media/three-6bfecb3aafbb3b00.js"></script>
+<script src="media/three-game-27bf97ef08937869.js"></script>
 <script>
 'use strict';
 // World units are CSS-independent. Positive Y is up, the glass is parallel to XY.
@@ -1573,17 +1937,50 @@ const liquidMaps=[0,1].map(()=>{
  map.minFilter=map.magFilter=T.LinearFilter;map.generateMipmaps=false;
  return map
 });
+function useSheet(index,image){
+ const map=liquidMaps[index];
+ map.image=image;map.needsUpdate=true;
+ if(renderer)try{renderer.initTexture(map)}catch(e){console.info('Texture warmup',e)}
+}
+function installGenerated(index,buffer){
+ // Restore the same 4 × 4 frame layout and straight alpha for both renderers.
+ const words=new Uint16Array(buffer),surface=canvas(2176,1600);
+ const ctx=surface.getContext('2d');
+ const image=ctx.createImageData(2176,1600),dst=image.data;
+ let cursor=0;
+ for(let frame=0;frame<16;frame++){
+  const base=(frame>>2)*400*2176+(frame%4)*544;
+  for(let y=0;y<400;y++){
+   let edge=0;
+   while(true){
+    const x=words[cursor++];
+    if(x===544)break;
+    const length=words[cursor++];
+    if(!length||x<edge||x+length>544||cursor+length>words.length)throw Error('Invalid sheet');
+    let i=(base+y*2176+x)*4;
+    for(let end=cursor+length;cursor<end;){
+     const word=words[cursor++];
+     dst[i++]=word&255;dst[i++]=word&255;dst[i++]=word&255;dst[i++]=word>>8
+    }
+    edge=x+length
+   }
+  }
+ }
+ if(cursor!==words.length)throw Error('Incomplete sheet');
+ ctx.putImageData(image,0,0);
+ if(ctx.isContextLost&&ctx.isContextLost())throw Error('Canvas unavailable');
+ useSheet(index,surface)
+}
 function installSheet(index,bytes,type){
  return new Promise((resolve,reject)=>{
-  const image=new Image(),map=liquidMaps[index];
+  const image=new Image();
   const url=URL.createObjectURL(new Blob([bytes],{type}));
   const timer=setTimeout(()=>image.onerror(),10000);
   function clean(){clearTimeout(timer);URL.revokeObjectURL(url);image.onload=image.onerror=null}
   image.onerror=()=>{clean();reject(Error('Image decode failed'))};
   image.onload=()=>{
    clean();
-   map.image=image;map.needsUpdate=true;
-   if(renderer)try{renderer.initTexture(map)}catch(e){console.info('Texture warmup',e)}
+   useSheet(index,image);
    resolve()
   };
   image.src=url
@@ -1656,7 +2053,7 @@ const flatCoat=renderer?null:canvas(272,200).getContext('2d');
 function flatJuice(){
  for(let d of sheets){
   let t=d.t/d.life,frame=Math.floor(t*15),w=d.length*(1-(1-t)**3),h=w*d.spread*.7;
-  const img=liquidMaps[d.skin].image;if(!img.naturalWidth)continue;
+  const img=liquidMaps[d.skin].image;if(!img||!img.width)continue;
   flatCoat.globalCompositeOperation='copy';
   flatCoat.drawImage(img,544*(frame%4),400*(frame>>2),544,400,0,0,272,200);
   flatCoat.globalCompositeOperation='source-atop';
@@ -2574,152 +2971,6 @@ function homeDust(ms){
  c.restore()
 }
 
-// Files have content-based names. Only decoded, verified assets are kept across
-// releases. The normal HTTP cache remains usable if Cache Storage is disabled.
-const assets=(()=>{
- const media={"sheets":[{"url":"media/spray0-c4547a9d1748c020.webp","size":512684,"hash":"c4547a9d1748c02026b55f7e7cedd026ba937f029224cafcdb105224de9eea96","fallback":{"url":"media/compat0-79469d03da93b2fa.png","size":1699038,"hash":"79469d03da93b2fa024f7ffd400d7be805cccf3694cf1f59a1010a98aacbe68e"}},{"url":"media/spray1-0cb9c1b5b23186ca.webp","size":546610,"hash":"0cb9c1b5b23186ca316a8bbb0f9e375454f72b010db7330430d0870750fd2b21","fallback":{"url":"media/compat1-8b818416e4571db9.png","size":1852229,"hash":"8b818416e4571db95227bc7e6f59f86315b5b29c4729a410bebc708e6b720af2"}}],"hits":{"url":"media/hits-fb54fef1e7734296.bin","size":557272,"hash":"fb54fef1e773429636a6fff4e31625bbd12131640202c702e47fff02a77df0d8","layout":{"apple":[11680],"orange":[15040],"berry":[11200],"kiwi":[12416],"pine":[13184],"coco":[17120],"melon":[20320],"chop":[9920],"swipe":[6560,6560],"edge":[9920],"roar":[13600],"arc":[20800],"smash":[43840]}},"extra":{"url":"media/takes-5d0382370c0da7a5.bin","size":623714,"hash":"5d0382370c0da7a52f28b6ee745dd1c6da3b5c091fe88d8356ceeb5beefb9712","layout":{"apple":[11680,11680],"orange":[15040,15040],"berry":[11200],"kiwi":[12416],"pine":[13184],"coco":[17120,17120],"melon":[20320,20320],"chop":[9920,9920,9920],"edge":[9920],"roar":[13600],"arc":[20800]}},"blast":{"url":"media/blast-a4bd6f83d1d712ba.bin","size":77060,"hash":"a4bd6f83d1d712baec5f06620f38e701c11676bf70be42d601b0c14282af6b9f","layout":{"blast":[23680]}}};
- const status=$('mediaStatus'),action=$('loadAction'),label=$('loadingText');
- let queued='',retryMode='';
- function required(mode){
-  const files=[media.hits,...media.sheets];
-  if(mode==='bomb')files.push(media.blast);
-  return files
- }
- const ready=mode=>required(mode).every(item=>item.done);
- const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
- const storage=(async()=>{
-  try{return await window.caches.open('qieshuiguo-media-v1')}catch(e){return null}
- })();
- async function valid(bytes,item){
-  if(!bytes||bytes.byteLength!==item.size)return false;
-  if(!window.crypto||!window.crypto.subtle)return true;
-  const digest=await crypto.subtle.digest('SHA-256',bytes);
-  return Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('')===item.hash
- }
- async function cached(item){
-  try{
-   const cache=await storage;
-   if(!cache)return;
-   const response=await cache.match(item.url);
-   if(!response)return;
-   const data=await response.arrayBuffer();
-   if(await valid(data,item))return data;
-   await cache.delete(item.url)
-  }catch(e){}
- }
- async function remember(item,bytes){
-  try{
-   const cache=await storage;
-   if(cache)await cache.put(item.url,new Response(bytes))
-  }catch(e){}
- }
- // Timeout on a stalled connection, not a long but progressing download.
- function request(item,retry){
-  return new Promise((resolve,reject)=>{
-   const req=new XMLHttpRequest();
-   let timer;
-   function stalled(){clearTimeout(timer);timer=setTimeout(()=>req.abort(),12000)}
-   function fail(){clearTimeout(timer);reject(Error('Download interrupted'))}
-   req.open('GET',item.url+(retry?'?retry='+Date.now():''));
-   req.responseType='arraybuffer';
-   req.onprogress=e=>{stalled();item.loaded=Math.min(item.size,e.loaded);render()};
-   req.onerror=req.onabort=req.ontimeout=fail;
-   req.onload=()=>{
-    clearTimeout(timer);
-    if(req.status!==200)return fail();
-    resolve(req.response)
-   };
-   req.send();stalled()
-  })
- }
- async function download(item){
-  // Some private webviews never settle a cache read. Don't block startup.
-  const hit=await Promise.race([cached(item),delay(250)]);
-  if(hit)return {data:hit,fromCache:true};
-  for(let attempt=0;attempt<2;attempt++){
-   try{
-    const bytes=await request(item,item.retry||attempt>0);
-    if(await valid(bytes,item))return {data:bytes,fromCache:false}
-   }catch(e){}
-   item.loaded=0;item.retry=true;
-   if(!attempt)await delay(400)
-  }
-  throw Error('Media unavailable')
- }
- function render(){
-  if(ready(queued||retryMode)){status.hidden=true;return}
-  const items=required(queued||retryMode);
-  const failed=items.some(item=>item.failed);
-  const total=items.reduce((sum,item)=>sum+item.size,0);
-  const progress=items.reduce((sum,item)=>sum+(item.done?item.size:item.loaded||0),0);
-  const value=Math.min(99,Math.floor(100*progress/total));
-  status.hidden=false;
-  $('loaded').style.transform='scaleX('+(value/100)+')';
-  label.textContent=failed?'加载中断':(queued?modes[queued]+' · 即将开局':'准备音效和特效')+'　'+value+'%';
-  action.hidden=!failed&&!queued;
-  action.textContent=failed?'重新加载':'取消';
-  for(const key in modes)$(key).classList.toggle('queued',key===queued)
- }
- function cancel(){
-  queued=retryMode='';
-  for(const key in modes)$(key).classList.remove('queued');
-  render()
- }
- function complete(){
-  render();
-  if(!ready(queued))return;
-  // Alternate takes never contend with the initial downloads. A late blast
-  // response cannot start a cancelled round or switch modes during play.
-  if(!media.extra.failed)load(media.extra);
-  if(!queued)return;
-  const selected=queued;
-  cancel();
-  if(state==='home'&&!document.hidden&&$('modal').hidden&&!$('creator').hasAttribute('open'))start(selected)
- }
- async function load(item){
-  if(item.busy||item.done)return;
-  item.busy=true;item.failed=false;
-  try{
-   const {data,fromCache}=await download(item),bytes=new Uint8Array(data);
-   if(item.layout){
-    const clips=await decodePCM(bytes,item.layout,item===media.extra);
-    sound.install(clips)
-   }else{
-    const index=media.sheets.indexOf(item);
-    try{await installSheet(index,bytes,item.fallback?'image/webp':'image/png')}
-    catch(e){
-     if(!item.fallback)throw e;
-     // The file passed validation but the browser failed to decode WebP.
-     // Keep the same resolution and transparency on older WebKit builds.
-     media.sheets[index]=item.fallback;
-     return load(item.fallback)
-    }
-   }
-   item.done=true;
-   if(!fromCache)remember(item,data)
-  }catch(e){
-   item.failed=true;item.retry=true;item.loaded=0;
-   if(queued&&required(queued).includes(item)){retryMode=queued;queued=''}
-   console.warn('Media',item.url,e.message)
-  }finally{item.busy=false}
-  complete()
- }
- function prepare(){
-  required(queued).forEach(load);
-  if(ready(queued)&&media.extra.failed)load(media.extra);
-  complete()
- }
- function play(mode){
-  if(state!=='home')return;
-  // Unlock Web Audio on the real touch even when round start is deferred.
-  sound.init();retryMode='';queued=mode;prepare()
- }
- action.onclick=()=>{if(queued)cancel();else if(retryMode)play(retryMode);else prepare()};
- window.addEventListener('online',prepare);
- window.addEventListener('pagehide',cancel);
- return {prepare,play,cancel,get ready(){return ready(queued)},get pending(){return !!queued},get complete(){return !!media.extra.done}}
-})();
-
 // The hosted edition checks only its own directory.
 const updates=(()=>{
  const build=Number(document.querySelector('meta[name="juice-build"]').content);
@@ -2988,7 +3239,7 @@ window.addEventListener('resize',resize);
 window.addEventListener('contextmenu',e=>e.preventDefault());
 resize();showHome();requestAnimationFrame(tick);
 document.body.removeAttribute('data-loading');
-assets.prepare();
+assets.attach();
 // Prepare the in-game shaders and texture uploads while the menu is on screen.
 const warm=Object.keys(catalog);
 function preload(){
